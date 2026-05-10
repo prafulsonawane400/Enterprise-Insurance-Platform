@@ -1,0 +1,32 @@
+{
+  "realm": "insurance",
+  "enabled": true,
+  "roles": {
+    "realm": [
+      {"name": "ROLE_ADMIN"},
+      {"name": "ROLE_EMPLOYER"},
+      {"name": "ROLE_EMPLOYEE"}
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "insurance-platform",
+      "enabled": true,
+      "publicClient": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": ["*"]
+    }
+  ],
+  "users": [
+    {
+      "username": "admin",
+      "enabled": true,
+      "email": "admin@insurance.local",
+      "firstName": "Insurance",
+      "lastName": "Admin",
+      "emailVerified": true,
+      "credentials": [{"type": "password", "value": "admin", "temporary": false}],
+      "realmRoles": ["ROLE_ADMIN"]
+    }
+  ]
+}

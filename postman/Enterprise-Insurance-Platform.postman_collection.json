@@ -1,0 +1,646 @@
+{
+  "info": {
+    "_postman_id": "7fb7e2f8-3f2e-4fbb-a12e-enterprise-insurance",
+    "name": "Enterprise Insurance Platform",
+    "description": "Comprehensive local Postman collection for the Enterprise Insurance Platform microservices. Start infrastructure with docker compose, run services, get a Keycloak token, then execute the gateway-first workflow. Responses use common ApiResponse envelopes: success, message, data, timestamp.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (!pm.collectionVariables.get('runMonth')) {",
+          "  const d = new Date();",
+          "  pm.collectionVariables.set('runMonth', `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);",
+          "}",
+          "const suffix = String(Date.now()).slice(-9);",
+          "pm.collectionVariables.set('employeeNationalId', `1${suffix}`);",
+          "pm.collectionVariables.set('directEmployeeNationalId', `2${suffix}`);"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "runMonth",
+      "value": "2026-04"
+    }
+  ],
+  "item": [
+    {
+      "name": "00 - Auth",
+      "item": [
+        {
+          "name": "Get Admin Access Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('token returned', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.access_token).to.be.a('string');",
+                  "  pm.environment.set('accessToken', json.access_token);",
+                  "  pm.environment.set('adminToken', json.access_token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "client_id",
+                  "value": "{{keycloakClientId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{keycloakUsername}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{keycloakPassword}}",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{keycloakUrl}}/realms/{{keycloakRealm}}/protocol/openid-connect/token",
+              "host": [
+                "{{keycloakUrl}}"
+              ],
+              "path": [
+                "realms",
+                "{{keycloakRealm}}",
+                "protocol",
+                "openid-connect",
+                "token"
+              ]
+            },
+            "description": "Uses the imported local Keycloak realm user admin/admin and stores accessToken for the collection."
+          }
+        },
+        {
+          "name": "Keycloak Realm OpenID Configuration",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{keycloakUrl}}/realms/{{keycloakRealm}}/.well-known/openid-configuration",
+              "host": [
+                "{{keycloakUrl}}"
+              ],
+              "path": [
+                "realms",
+                "{{keycloakRealm}}",
+                ".well-known",
+                "openid-configuration"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 - Gateway Workflow",
+      "description": "Primary consumer path through api-gateway on port 8088. Requires Get Admin Access Token first.",
+      "item": [
+        {
+          "name": "Gateway Health",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/actuator/health"
+          }
+        },
+        {
+          "name": "Register Employer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('created employer', function () { pm.response.to.have.status(201); });",
+                  "const json = pm.response.json();",
+                  "if (json.data && json.data.id) pm.environment.set('employerId', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"registrationNumber\": \"700{{$timestamp}}\",\n  \"legalName\": \"Riyadh Advanced Manufacturing Co\",\n  \"sector\": \"Manufacturing\"\n}"
+            },
+            "url": "{{gatewayUrl}}/api/v1/employers",
+            "description": "Role: ADMIN."
+          }
+        },
+        {
+          "name": "List Employers",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/v1/employers",
+            "description": "Role: ADMIN."
+          }
+        },
+        {
+          "name": "Get Employer By ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/v1/employers/{{employerId}}",
+            "description": "Role: ADMIN or EMPLOYER."
+          }
+        },
+        {
+          "name": "Register Employee",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('created employee', function () { pm.response.to.have.status(201); });",
+                  "const json = pm.response.json();",
+                  "if (json.data && json.data.id) pm.environment.set('employeeId', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nationalId\": \"{{employeeNationalId}}\",\n  \"fullName\": \"Ahmed Ali Al-Saud\",\n  \"employerId\": \"{{employerId}}\",\n  \"monthlySalary\": 12000.00\n}"
+            },
+            "url": "{{gatewayUrl}}/api/v1/employees",
+            "description": "Role: ADMIN or EMPLOYER. nationalId must match ^[12][0-9]{9}$."
+          }
+        },
+        {
+          "name": "List Employees",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/v1/employees",
+            "description": "Role: ADMIN or EMPLOYER."
+          }
+        },
+        {
+          "name": "Get Employee By ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/v1/employees/{{employeeId}}",
+            "description": "Role: ADMIN, EMPLOYER, or EMPLOYEE."
+          }
+        },
+        {
+          "name": "Calculate Contribution",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('created contribution', function () { pm.response.to.have.status(201); });",
+                  "const json = pm.response.json();",
+                  "if (json.data && json.data.id) pm.environment.set('contributionId', json.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeId\": \"{{employeeId}}\",\n  \"employerId\": \"{{employerId}}\",\n  \"contributionMonth\": \"{{runMonth}}\",\n  \"salary\": 12000.00\n}"
+            },
+            "url": "{{gatewayUrl}}/api/v1/contributions/calculate",
+            "description": "Role: ADMIN or EMPLOYER. Contribution logic is 10% employee + 10% employer."
+          }
+        },
+        {
+          "name": "Get Contribution History For Employee",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/v1/contributions/employees/{{employeeId}}",
+            "description": "Role: ADMIN, EMPLOYER, or EMPLOYEE."
+          }
+        },
+        {
+          "name": "Run Monthly Contribution Batch",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/v1/batch/monthly-contributions/run",
+            "description": "Role: ADMIN. Starts the Spring Batch monthlyContributionJob."
+          }
+        },
+        {
+          "name": "Provision Identity User",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"employee{{$timestamp}}\",\n  \"email\": \"employee{{$timestamp}}@example.com\",\n  \"roles\": [\"ROLE_EMPLOYEE\"]\n}"
+            },
+            "url": "{{gatewayUrl}}/api/v1/identity/users",
+            "description": "Role: ADMIN. Provisions a user through the identity-service Keycloak boundary."
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Direct Service APIs",
+      "description": "Same service APIs without going through the gateway. Useful when isolating a microservice.",
+      "item": [
+        {
+          "name": "Employer Service - Register Employer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"registrationNumber\": \"800{{$timestamp}}\",\n  \"legalName\": \"Jeddah Logistics LLC\",\n  \"sector\": \"Logistics\"\n}"
+            },
+            "url": "{{employerServiceUrl}}/api/v1/employers"
+          }
+        },
+        {
+          "name": "Employee Service - Register Employee",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nationalId\": \"{{directEmployeeNationalId}}\",\n  \"fullName\": \"Sara Mohammed Al-Harbi\",\n  \"employerId\": \"{{employerId}}\",\n  \"monthlySalary\": 9500.00\n}"
+            },
+            "url": "{{employeeServiceUrl}}/api/v1/employees"
+          }
+        },
+        {
+          "name": "Contribution Service - Calculate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeId\": \"{{employeeId}}\",\n  \"employerId\": \"{{employerId}}\",\n  \"contributionMonth\": \"{{runMonth}}\",\n  \"salary\": 9500.00\n}"
+            },
+            "url": "{{contributionServiceUrl}}/api/v1/contributions/calculate"
+          }
+        },
+        {
+          "name": "Batch Service - Run Monthly Contributions",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{batchServiceUrl}}/api/v1/batch/monthly-contributions/run"
+          }
+        },
+        {
+          "name": "Identity Service - Provision User",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"employer{{$timestamp}}\",\n  \"email\": \"employer{{$timestamp}}@example.com\",\n  \"roles\": [\"ROLE_EMPLOYER\"]\n}"
+            },
+            "url": "{{identityServiceUrl}}/api/v1/identity/users"
+          }
+        },
+        {
+          "name": "Integration Service - External Contribution Event",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceSystem\": \"external-payroll\",\n  \"employeeId\": \"{{employeeId}}\",\n  \"employerId\": \"{{employerId}}\",\n  \"contributionMonth\": \"{{runMonth}}\",\n  \"salary\": 12000.00,\n  \"receivedAt\": \"{{$isoTimestamp}}\"\n}"
+            },
+            "url": "{{integrationServiceUrl}}/external/contributions",
+            "description": "Camel platform-http route publishes the raw payload to Kafka topic external.contribution.received."
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Actuator Health",
+      "item": [
+        {
+          "name": "Config Server Health",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{configServerUrl}}/actuator/health"
+          }
+        },
+        {
+          "name": "API Gateway Health",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/actuator/health"
+          }
+        },
+        {
+          "name": "Employee Service Health",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{employeeServiceUrl}}/actuator/health"
+          }
+        },
+        {
+          "name": "Employer Service Health",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{employerServiceUrl}}/actuator/health"
+          }
+        },
+        {
+          "name": "Contribution Service Health",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{contributionServiceUrl}}/actuator/health"
+          }
+        },
+        {
+          "name": "Batch Service Health",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{batchServiceUrl}}/actuator/health"
+          }
+        },
+        {
+          "name": "Notification Service Health",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{notificationServiceUrl}}/actuator/health"
+          }
+        },
+        {
+          "name": "Identity Service Health",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{identityServiceUrl}}/actuator/health"
+          }
+        },
+        {
+          "name": "Integration Service Health",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{integrationServiceUrl}}/actuator/health"
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - Metrics and Config",
+      "item": [
+        {
+          "name": "Gateway Prometheus Metrics",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/actuator/prometheus"
+          }
+        },
+        {
+          "name": "Contribution JVM Memory Metric",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{contributionServiceUrl}}/actuator/metrics/jvm.memory.used"
+          }
+        },
+        {
+          "name": "Config Server - Employee Default Config",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{configServerUrl}}/employee-service/default"
+          }
+        },
+        {
+          "name": "Prometheus UI",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{prometheusUrl}}/-/healthy"
+          }
+        },
+        {
+          "name": "Jaeger Services API",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{jaegerUrl}}/api/services"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 - Negative / Validation Checks",
+      "item": [
+        {
+          "name": "Register Employee - Invalid National ID",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nationalId\": \"ABC\",\n  \"fullName\": \"Invalid Employee\",\n  \"employerId\": \"{{employerId}}\",\n  \"monthlySalary\": 12000.00\n}"
+            },
+            "url": "{{gatewayUrl}}/api/v1/employees"
+          }
+        },
+        {
+          "name": "Register Employee - Salary Below Minimum",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nationalId\": \"1999999999\",\n  \"fullName\": \"Low Salary Employee\",\n  \"employerId\": \"{{employerId}}\",\n  \"monthlySalary\": 1499.99\n}"
+            },
+            "url": "{{gatewayUrl}}/api/v1/employees"
+          }
+        },
+        {
+          "name": "Calculate Contribution - Missing Token",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeId\": \"{{employeeId}}\",\n  \"employerId\": \"{{employerId}}\",\n  \"contributionMonth\": \"{{runMonth}}\",\n  \"salary\": 12000.00\n}"
+            },
+            "url": "{{gatewayUrl}}/api/v1/contributions/calculate"
+          }
+        }
+      ]
+    }
+  ]
+}

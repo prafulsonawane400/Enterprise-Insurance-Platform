@@ -1,0 +1,79 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: identity-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: identity-service
+  template:
+    metadata:
+      labels:
+        app: identity-service
+      annotations:
+        # Uncomment for Linkerd on clusters with enough capacity:
+        # linkerd.io/inject: enabled
+        prometheus.io/scrape: "true"
+        prometheus.io/path: /actuator/prometheus
+        prometheus.io/port: "8086"
+    spec:
+      containers:
+        - name: identity-service
+          image: image-registry.openshift-image-registry.svc:5000/insurance/identity-service:latest
+          ports:
+            - containerPort: 8086
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+          envFrom:
+            - configMapRef:
+                name: insurance-common-config
+            - secretRef:
+                name: insurance-common-secret
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8086
+            periodSeconds: 10
+            failureThreshold: 18
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8086
+            periodSeconds: 10
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8086
+            periodSeconds: 10
+            failureThreshold: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: identity-service
+spec:
+  selector:
+    app: identity-service
+  ports:
+    - port: 8086
+      targetPort: 8086
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: identity-service
+spec:
+  to:
+    kind: Service
+    name: identity-service
+  port:
+    targetPort: 8086
+  tls:
+    termination: edge

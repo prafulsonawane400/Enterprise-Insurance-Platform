@@ -1,0 +1,79 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: integration-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: integration-service
+  template:
+    metadata:
+      labels:
+        app: integration-service
+      annotations:
+        # Uncomment for Linkerd on clusters with enough capacity:
+        # linkerd.io/inject: enabled
+        prometheus.io/scrape: "true"
+        prometheus.io/path: /actuator/prometheus
+        prometheus.io/port: "8087"
+    spec:
+      containers:
+        - name: integration-service
+          image: image-registry.openshift-image-registry.svc:5000/insurance/integration-service:latest
+          ports:
+            - containerPort: 8087
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+          envFrom:
+            - configMapRef:
+                name: insurance-common-config
+            - secretRef:
+                name: insurance-common-secret
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8087
+            periodSeconds: 10
+            failureThreshold: 18
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8087
+            periodSeconds: 10
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8087
+            periodSeconds: 10
+            failureThreshold: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: integration-service
+spec:
+  selector:
+    app: integration-service
+  ports:
+    - port: 8087
+      targetPort: 8087
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: integration-service
+spec:
+  to:
+    kind: Service
+    name: integration-service
+  port:
+    targetPort: 8087
+  tls:
+    termination: edge

@@ -1,0 +1,31 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../services
+
+configMapGenerator:
+  - name: insurance-common-config
+    literals:
+      - POSTGRES_HOST=postgres
+      - POSTGRES_DB=insurance
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - KEYCLOAK_ISSUER_URI=http://keycloak-insurance.apps-crc.testing/realms/insurance
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+      - EMPLOYEE_SERVICE_URL=http://employee-service:8081
+      - EMPLOYER_SERVICE_URL=http://employer-service:8082
+      - CONTRIBUTION_SERVICE_URL=http://contribution-service:8083
+      - BATCH_SERVICE_URL=http://batch-service:8084
+      - NOTIFICATION_SERVICE_URL=http://notification-service:8085
+      - IDENTITY_SERVICE_URL=http://identity-service:8086
+      - INTEGRATION_SERVICE_URL=http://integration-service:8087
+      - CONFIG_SERVER_URL=http://config-server:8888
+
+secretGenerator:
+  - name: insurance-common-secret
+    literals:
+      - POSTGRES_USER=insurance
+      - POSTGRES_PASSWORD=insurance
+
+generatorOptions:
+  disableNameSuffixHash: false

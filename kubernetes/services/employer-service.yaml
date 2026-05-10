@@ -1,0 +1,79 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: employer-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: employer-service
+  template:
+    metadata:
+      labels:
+        app: employer-service
+      annotations:
+        # Uncomment for Linkerd on clusters with enough capacity:
+        # linkerd.io/inject: enabled
+        prometheus.io/scrape: "true"
+        prometheus.io/path: /actuator/prometheus
+        prometheus.io/port: "8082"
+    spec:
+      containers:
+        - name: employer-service
+          image: image-registry.openshift-image-registry.svc:5000/insurance/employer-service:latest
+          ports:
+            - containerPort: 8082
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+          envFrom:
+            - configMapRef:
+                name: insurance-common-config
+            - secretRef:
+                name: insurance-common-secret
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8082
+            periodSeconds: 10
+            failureThreshold: 18
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8082
+            periodSeconds: 10
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8082
+            periodSeconds: 10
+            failureThreshold: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: employer-service
+spec:
+  selector:
+    app: employer-service
+  ports:
+    - port: 8082
+      targetPort: 8082
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: employer-service
+spec:
+  to:
+    kind: Service
+    name: employer-service
+  port:
+    targetPort: 8082
+  tls:
+    termination: edge
