@@ -1,0 +1,4 @@
+*.json linguist-vendored=true
+*.yml linguist-vendored=true
+docker/** linguist-vendored=true
+postman/** linguist-vendored=true
