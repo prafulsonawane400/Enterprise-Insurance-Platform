@@ -2,6 +2,11 @@
 
 Java 21 and Spring Boot 3 microservices platform for employee, employer, contribution, batch, notification, identity, and integration workflows.
 
+
+## 🏗️ Architecture Overview
+
+![Insurance Platform Architecture](docs/images/insurance-platform.png)
+
 ## Modules
 
 - `api-gateway`: entry point and routing
